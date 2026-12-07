@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Interval Timer</title>
+<!-- Add-to-Home-Screen / web-app behaviour (iPhone) -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Intervals">
+<meta name="application-name" content="Intervals">
+<meta name="theme-color" content="#14161A">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="apple-touch-icon.png">
+<style>
+  :root{
+    --bg:#14161A; --card:#1E2127; --line:#2E323A; --text:#F2F3EE; --muted:#9AA0A8;
+    --effort:#D4FF2A; --rest:#38C6F4; --recovery:#B48CFF; --prep:#FFB020; --done:#4ADE80;
+    --danger:#FF5A5A;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:17px;line-height:1.35}
+  body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+  input{font:inherit}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* ---------- Setup screen ---------- */
+  #setup{max-width:560px;margin:0 auto;padding:16px 16px 120px}
+  header h1{margin:8px 0 2px;font-size:28px;letter-spacing:-.5px}
+  header h1 span{color:var(--effort)}
+  header p{margin:0 0 16px;color:var(--muted);font-size:15px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:12px}
+  .card h2{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-weight:700}
+  .card h3{margin:0 0 6px;font-size:18px}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+  .row:first-of-type{border-top:0}
+  .row label{flex:1}
+  .row small{display:block;color:var(--muted);font-size:13px}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:1px}
+
+  .stepper{display:flex;align-items:center;background:#0F1114;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .stepper button{width:44px;height:42px;font-size:22px;font-weight:600;color:var(--effort)}
+  .stepper button:active{background:#262A31}
+  .stepper output{min-width:40px;text-align:center;font-weight:700;font-size:19px}
+
+  .time{display:flex;align-items:center;background:#0F1114;border:1px solid var(--line);border-radius:12px;padding:0 6px}
+  .time input{width:44px;height:42px;background:none;border:0;color:var(--text);text-align:center;font-size:19px;font-weight:700;
+    font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+  .time input::-webkit-outer-spin-button,.time input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  .time span{color:var(--muted);font-weight:700}
+  .time em{font-style:normal;color:var(--muted);font-size:12px;margin:0 2px}
+
+  .set-card{border-left:4px solid var(--effort)}
+  .linkbtn{color:var(--rest);font-size:15px;padding:6px 0}
+
+  .row label.toggle,.toggle{position:relative;width:52px;height:32px;flex:none}
+  .toggle input{opacity:0;width:0;height:0}
+  .toggle i{position:absolute;inset:0;background:#3A3F48;border-radius:20px;transition:.2s}
+  .toggle i::after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:.2s}
+  .toggle input:checked + i{background:var(--done)}
+  .toggle input:checked + i::after{transform:translateX(20px)}
+
+  .summary{display:flex;justify-content:space-between;gap:8px;font-size:15px;color:var(--muted)}
+  .summary b{color:var(--text);font-size:20px;display:block}
+
+  .startbar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+    background:linear-gradient(transparent,var(--bg) 30%)}
+  .startbar button{display:block;width:100%;max-width:528px;margin:0 auto;height:60px;border-radius:16px;
+    background:var(--effort);color:#111;font-size:21px;font-weight:800;letter-spacing:.5px}
+  .startbar button:active{transform:scale(.98)}
+
+  .save-row{display:flex;gap:8px}
+  .save-row input{flex:1;min-width:0;height:44px;border-radius:12px;border:1px solid var(--line);background:#0F1114;color:var(--text);padding:0 12px}
+  .save-row button{background:#2B3038;border-radius:12px;padding:0 16px;font-weight:700}
+  .preset{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:6px 0}
+  .preset:first-child{border-top:0}
+  .preset button.load{flex:1;text-align:left;padding:8px 0}
+  .preset button.load small{display:block;color:var(--muted);font-size:13px}
+  .preset button.del{color:var(--danger);font-size:14px;padding:8px}
+  .empty{color:var(--muted);font-size:14px;margin:6px 0 0}
+
+  /* ---------- Timer screen ---------- */
+  #run{position:fixed;inset:0;display:none;flex-direction:column;
+    padding:calc(14px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));
+    background:var(--phase,#333);color:var(--ink,#111);transition:background .25s;user-select:none;-webkit-user-select:none}
+  #run.show{display:flex}
+  #run.effort{--phase:var(--effort);--ink:#121400}
+  #run.rest{--phase:var(--rest);--ink:#00151C}
+  #run.recovery{--phase:var(--recovery);--ink:#150A2B}
+  #run.prep{--phase:var(--prep);--ink:#1F1400}
+  #run.done{--phase:var(--done);--ink:#04210F}
+  #run.paused .clock{opacity:.45}
+
+  .topline{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:15px}
+  .topline button{background:rgba(0,0,0,.14);border-radius:999px;padding:8px 14px;font-weight:700;font-size:15px}
+  .topline button.armed{background:var(--danger);color:#fff}
+  .phase{margin-top:4vh;text-align:center;font-size:clamp(34px,11vw,64px);font-weight:900;letter-spacing:2px;line-height:1}
+  .where{text-align:center;font-size:19px;font-weight:700;margin-top:10px;opacity:.85}
+  .clock{flex:1;display:flex;align-items:center;justify-content:center;font-weight:800;
+    font-size:min(36vw,30vh);letter-spacing:-4px;line-height:1;font-variant-numeric:tabular-nums;transition:opacity .2s}
+  .next{text-align:center;font-size:18px;font-weight:600;opacity:.8;margin-bottom:12px}
+  .bar{height:10px;border-radius:6px;background:rgba(0,0,0,.15);overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:var(--ink);opacity:.7}
+  .totals{display:flex;justify-content:space-between;font-size:14px;font-weight:700;opacity:.75;margin:6px 0 14px}
+  .controls{display:flex;gap:12px}
+  .controls button{flex:1;height:64px;border-radius:18px;background:rgba(0,0,0,.14);font-size:17px;font-weight:800}
+  .controls button.main{flex:1.6;background:var(--ink);color:var(--phase)}
+  .controls button:active{transform:scale(.97)}
+  .controls button:disabled{opacity:.3}
+</style>
+</head>
+<body>
+
+<!-- ================= SETUP ================= -->
+<main id="setup">
+  <header>
+    <h1>Interval <span>Timer</span></h1>
+    <p>Sets of efforts and rests, with recovery between sets.</p>
+  </header>
+
+  <section class="card">
+    <h2>Workout</h2>
+    <div class="row">
+      <label>Number of sets</label>
+      <div class="stepper"><button data-sets="-1" aria-label="Fewer sets">−</button><output id="setCount" class="num">1</output><button data-sets="1" aria-label="More sets">+</button></div>
+    </div>
+    <div class="row" id="recoveryRow">
+      <label><span class="dot" style="background:var(--recovery)"></span>Recovery between sets</label>
+      <div class="time" data-path="recovery"></div>
+    </div>
+    <div class="row">
+      <label><span class="dot" style="background:var(--prep)"></span>Get-ready countdown<small>Before the first effort</small></label>
+      <div class="time" data-path="prep"></div>
+    </div>
+  </section>
+
+  <div id="sets"></div>
+
+  <section class="card">
+    <h2>Sound</h2>
+    <div class="row"><label>Beep at the start of each period</label><label class="toggle"><input type="checkbox" data-sound="beeps"><i></i></label></div>
+    <div class="row"><label>3-2-1 countdown pips<small>Before each period ends</small></label><label class="toggle"><input type="checkbox" data-sound="pips"><i></i></label></div>
+    <div class="row"><label>Voice announcements<small>“Effort 3 of 8”, “Rest”, “Recovery”</small></label><label class="toggle"><input type="checkbox" data-sound="voice"><i></i></label></div>
+    <div class="row"><label>Play when iPhone is on silent<small>May pause music from other apps</small></label><label class="toggle"><input type="checkbox" data-sound="silent"><i></i></label></div>
+    <div class="row"><label>Test sounds</label><button class="linkbtn" id="testSound">Play ▶</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Saved workouts</h2>
+    <div class="save-row">
+      <input id="presetName" placeholder="Name this workout" maxlength="40" autocomplete="off">
+      <button id="savePreset">Save</button>
+    </div>
+    <div id="presets" style="margin-top:8px"></div>
+  </section>
+
+  <section class="card">
+    <div class="summary" id="summary"></div>
+  </section>
+
+  <div class="startbar"><button id="startBtn">START</button></div>
+</main>
+
+<!-- ================= TIMER ================= -->
+<section id="run" aria-live="polite">
+  <div class="topline">
+    <button id="stopBtn">✕ Stop</button>
+    <span id="setPill" class="num"></span>
+  </div>
+  <div class="phase" id="phaseName">EFFORT</div>
+  <div class="where num" id="where"></div>
+  <div class="clock" id="clock">0:00</div>
+  <div class="next" id="next"></div>
+  <div class="bar"><i id="barFill"></i></div>
+  <div class="totals num"><span id="elapsed">0:00 done</span><span id="remaining">0:00 left</span></div>
+  <div class="controls">
+    <button id="backBtn" aria-label="Previous period">⏮ Back</button>
+    <button id="pauseBtn" class="main">Pause</button>
+    <button id="skipBtn" aria-label="Next period">Skip ⏭</button>
+  </div>
+</section>
+
+<script>
+/* ===================== Settings & storage ===================== */
+const DEFAULT = {
+  sets: [{efforts: 8, work: 20, rest: 10}],
+  recovery: 120,
+  prep: 10,
+  sound: {beeps: true, pips: true, voice: false, silent: false}
+};
+const clone = o => JSON.parse(JSON.stringify(o));
+function load(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } }
+function store(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+
+function sanitise(c){
+  const d = clone(DEFAULT);
+  if(!c || !Array.isArray(c.sets) || !c.sets.length) return d;
+  return {
+    sets: c.sets.slice(0,20).map(s => ({
+      efforts: clamp(+s.efforts||1, 1, 99),
+      work:    clamp(+s.work||1, 1, 3599),
+      rest:    clamp(+s.rest||0, 0, 3599)
+    })),
+    recovery: clamp(+c.recovery||0, 0, 3599),
+    prep:     clamp(+c.prep||0, 0, 3599),
+    sound: Object.assign({}, d.sound, c.sound || {})
+  };
+}
+const clamp = (n,a,b) => Math.min(b, Math.max(a, Math.round(n)));
+let cfg = sanitise(load('it_cfg'));
+const save = () => { store('it_cfg', cfg); renderSummary(); };
+
+/* ===================== Helpers ===================== */
+const $ = s => document.querySelector(s);
+function fmt(sec){
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60;
+  return h ? `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}` : `${m}:${String(s).padStart(2,'0')}`;
+}
+function words(sec){
+  const m = Math.floor(sec/60), s = sec%60, out = [];
+  if(m) out.push(m + (m===1?' minute':' minutes'));
+  if(s) out.push(s + (s===1?' second':' seconds'));
+  return out.join(' ') || '0 seconds';
+}
+const getPath = p => p.split('.').reduce((o,k) => o[k], cfg);
+function setPath(p, v){
+  const ks = p.split('.'), last = ks.pop();
+  ks.reduce((o,k) => o[k], cfg)[last] = v;
+}
+
+/* ===================== Setup UI ===================== */
+function timeHTML(path){
+  const v = getPath(path);
+  return `<input type="number" inputmode="numeric" pattern="[0-9]*" data-path="${path}" data-part="m" value="${Math.floor(v/60)}" aria-label="minutes"><em>min</em>
+          <span>:</span>
+          <input type="number" inputmode="numeric" pattern="[0-9]*" data-path="${path}" data-part="s" value="${String(v%60).padStart(2,'0')}" aria-label="seconds"><em>sec</em>`;
+}
+function fillTime(el){ el.innerHTML = timeHTML(el.dataset.path); }
+
+function renderSets(){
+  const n = cfg.sets.length;
+  $('#setCount').textContent = n;
+  $('#recoveryRow').style.display = n > 1 ? '' : 'none';
+  $('#sets').innerHTML = cfg.sets.map((s,i) => `
+    <section class="card set-card">
+      <h3>Set ${i+1}${n>1?` <span style="color:var(--muted);font-weight:500;font-size:15px">of ${n}</span>`:''}</h3>
+      <div class="row">
+        <label>Efforts in this set</label>
+        <div class="stepper"><button data-eff="${i}" data-d="-1" aria-label="Fewer efforts">−</button><output class="num" id="eff${i}">${s.efforts}</output><button data-eff="${i}" data-d="1" aria-label="More efforts">+</button></div>
+      </div>
+      <div class="row">
+        <label><span class="dot" style="background:var(--effort)"></span>Effort length</label>
+        <div class="time" data-path="sets.${i}.work"></div>
+      </div>
+      <div class="row">
+        <label><span class="dot" style="background:var(--rest)"></span>Rest between efforts</label>
+        <div class="time" data-path="sets.${i}.rest"></div>
+      </div>
+      ${i===0 && n>1 ? `<button class="linkbtn" id="copyAll">Copy Set 1 to all sets</button>` : ''}
+    </section>`).join('');
+  document.querySelectorAll('.time').forEach(fillTime);
+  renderSummary();
+}
+
+function renderSummary(){
+  const plan = buildPlan(cfg);
+  const total = plan.reduce((a,p) => a + p.dur, 0);
+  const efforts = cfg.sets.reduce((a,s) => a + s.efforts, 0);
+  const work = cfg.sets.reduce((a,s) => a + s.efforts*s.work, 0);
+  $('#summary').innerHTML =
+    `<div><b class="num">${fmt(total)}</b>Total time</div>
+     <div><b class="num">${efforts}</b>Efforts</div>
+     <div><b class="num">${fmt(work)}</b>Effort time</div>`;
+}
+
+function renderSound(){
+  document.querySelectorAll('[data-sound]').forEach(cb => cb.checked = !!cfg.sound[cb.dataset.sound]);
+}
+
+function renderPresets(){
+  const list = load('it_presets') || [];
+  $('#presets').innerHTML = list.length ? list.map((p,i) => {
+    const c = sanitise(p.cfg), tot = buildPlan(c).reduce((a,x)=>a+x.dur,0);
+    const desc = c.sets.length + (c.sets.length===1?' set':' sets') + ' · ' + fmt(tot);
+    return `<div class="preset"><button class="load" data-load="${i}">${escapeHTML(p.name)}<small>${desc}</small></button><button class="del" data-del="${i}">Delete</button></div>`;
+  }).join('') : `<p class="empty">No saved workouts yet.</p>`;
+}
+const escapeHTML = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* Setup events */
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  if(b.dataset.sets){
+    const n = clamp(cfg.sets.length + (+b.dataset.sets), 1, 20);
+    while(cfg.sets.length < n) cfg.sets.push(clone(cfg.sets[cfg.sets.length-1]));
+    cfg.sets.length = n;
+    renderSets(); save();
+  } else if(b.dataset.eff !== undefined){
+    const s = cfg.sets[+b.dataset.eff];
+    s.efforts = clamp(s.efforts + (+b.dataset.d), 1, 99);
+    $('#eff'+b.dataset.eff).textContent = s.efforts; save();
+  } else if(b.id === 'copyAll'){
+    cfg.sets = cfg.sets.map(() => clone(cfg.sets[0]));
+    renderSets(); save();
+  } else if(b.dataset.load !== undefined){
+    const list = load('it_presets') || [];
+    cfg = sanitise(list[+b.dataset.load].cfg);
+    $('#presetName').value = list[+b.dataset.load].name;
+    renderAll(); save(); window.scrollTo({top:0,behavior:'smooth'});
+  } else if(b.dataset.del !== undefined){
+    const list = load('it_presets') || [];
+    if(confirm(`Delete “${list[+b.dataset.del].name}”?`)){ list.splice(+b.dataset.del,1); store('it_presets', list); renderPresets(); }
+  }
+});
+
+document.addEventListener('input', e => {
+  const t = e.target;
+  if(t.dataset.part){
+    const box = t.closest('.time');
+    const m = +box.querySelector('[data-part=m]').value || 0;
+    const s = +box.querySelector('[data-part=s]').value || 0;
+    const min = /\.work$/.test(t.dataset.path) ? 1 : 0;
+    setPath(t.dataset.path, clamp(m*60 + s, min, 3599));
+    save();
+  }
+});
+// tidy the fields when the user leaves them (e.g. 90 sec -> 1:30)
+document.addEventListener('change', e => {
+  const t = e.target;
+  if(t.dataset.part) fillTime(t.closest('.time'));
+  if(t.dataset.sound){ cfg.sound[t.dataset.sound] = t.checked; save(); if(t.dataset.sound==='silent') setAudioSession(); }
+});
+document.addEventListener('focusin', e => { if(e.target.dataset.part) setTimeout(() => e.target.select(), 0); });
+
+$('#savePreset').onclick = () => {
+  const name = $('#presetName').value.trim();
+  if(!name){ $('#presetName').focus(); return; }
+  const list = load('it_presets') || [];
+  const i = list.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+  if(i >= 0){ if(!confirm(`Replace the saved workout “${list[i].name}”?`)) return; list[i] = {name, cfg: clone(cfg)}; }
+  else list.push({name, cfg: clone(cfg)});
+  store('it_presets', list); renderPresets();
+};
+
+/* ===================== Workout plan ===================== */
+function buildPlan(c){
+  const plan = [], nSets = c.sets.length;
+  if(c.prep > 0) plan.push({type:'prep', dur:c.prep, set:1, nSets});
+  c.sets.forEach((s, si) => {
+    for(let e = 1; e <= s.efforts; e++){
+      plan.push({type:'effort', dur:s.work, set:si+1, nSets, effort:e, efforts:s.efforts});
+      if(e < s.efforts && s.rest > 0)
+        plan.push({type:'rest', dur:s.rest, set:si+1, nSets, effort:e, efforts:s.efforts});
+    }
+    if(si < nSets-1 && c.recovery > 0) plan.push({type:'recovery', dur:c.recovery, set:si+1, nSets});
+  });
+  return plan;
+}
+const NAMES = {prep:'GET READY', effort:'EFFORT', rest:'REST', recovery:'RECOVERY'};
+
+/* ===================== Sound ===================== */
+let ac = null;
+function audio(){
+  if(!ac){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null; ac = new AC(); }
+  if(ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function setAudioSession(){
+  // Safari 16.4+: 'playback' sounds even with the silent switch on; 'ambient' respects it and mixes with music.
+  try{ if(navigator.audioSession) navigator.audioSession.type = cfg.sound.silent ? 'playback' : 'ambient'; }catch(e){}
+}
+function tone(freq, at, dur, vol = .5, type = 'sine'){
+  const a = audio(); if(!a) return;
+  const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + at;
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + .01);
+  g.gain.setValueAtTime(vol, t + Math.max(.02, dur - .05));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(a.destination);
+  o.start(t); o.stop(t + dur + .02);
+}
+const SOUNDS = {
+  pip:      () => tone(1000, 0, .12, .35, 'square'),
+  prep:     () => tone(880, 0, .25, .6),
+  effort:   () => { tone(1320, 0, .15, .7, 'triangle'); tone(1320, .2, .55, .7, 'triangle'); },
+  rest:     () => tone(620, 0, .6, .7),
+  recovery: () => { tone(880, 0, .25, .6); tone(587, .3, .7, .6); },
+  done:     () => [523, 659, 784, 1047].forEach((f,i) => tone(f, i*.18, i===3 ? .8 : .2, .6, 'triangle'))
+};
+function say(text){
+  if(!cfg.sound.voice || !('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; u.rate = 1.05;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+function unlockAudio(){
+  setAudioSession();
+  const a = audio(); if(a){ const b = a.createBuffer(1,1,22050), s = a.createBufferSource(); s.buffer = b; s.connect(a.destination); s.start(0); }
+  if(cfg.sound.voice && 'speechSynthesis' in window){ const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
+}
+$('#testSound').onclick = () => {
+  unlockAudio();
+  SOUNDS.pip(); setTimeout(SOUNDS.pip, 1000); setTimeout(SOUNDS.pip, 2000);
+  setTimeout(SOUNDS.effort, 3000); setTimeout(SOUNDS.rest, 4400); setTimeout(SOUNDS.recovery, 5600); setTimeout(SOUNDS.done, 7200);
+  setTimeout(() => say('Effort 1 of 8'), 3500);
+};
+
+/* ===================== Screen wake lock ===================== */
+let wake = null;
+async function keepAwake(){
+  try{ if('wakeLock' in navigator && !wake){ wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => wake = null); } }catch(e){}
+}
+function releaseWake(){ try{ wake && wake.release(); }catch(e){} wake = null; }
+
+/* ===================== Timer engine ===================== */
+let T = null, ticker = null;
+const run = $('#run');
+
+function startWorkout(){
+  unlockAudio();
+  const plan = buildPlan(cfg);
+  const cum = []; plan.reduce((a,p,i) => (cum[i] = a, a + p.dur), 0);
+  T = {plan, cum, total: plan.reduce((a,p)=>a+p.dur,0), i:0, running:true, end: Date.now() + plan[0].dur*1000, lastPip:null, finished:false};
+  run.className = 'show';
+  document.body.style.overflow = 'hidden';
+  enterPhase();
+  keepAwake();
+  clearInterval(ticker); ticker = setInterval(tick, 100);
+}
+
+function enterPhase(){
+  const p = T.plan[T.i];
+  T.lastPip = null;
+  if(cfg.sound.beeps) SOUNDS[p.type]();
+  if(p.type === 'effort') say(`Effort ${p.effort} of ${p.efforts}`);
+  else if(p.type === 'rest') say('Rest');
+  else if(p.type === 'recovery') say(`Recovery, ${words(p.dur)}`);
+  else if(p.type === 'prep') say('Get ready');
+  draw();
+}
+
+function tick(){
+  if(!T || !T.running || T.finished) return;
+  const now = Date.now();
+  let moved = false;
+  while(now >= T.end){
+    if(T.i >= T.plan.length - 1){ finish(); return; }
+    T.i++; T.end += T.plan[T.i].dur * 1000; moved = true;
+  }
+  if(moved) enterPhase();
+  const secs = Math.ceil((T.end - now) / 1000);
+  if(cfg.sound.pips && secs >= 1 && secs <= 3 && T.lastPip !== secs && T.plan[T.i].dur > 3){
+    T.lastPip = secs; SOUNDS.pip();
+  }
+  draw();
+}
+
+function remainingMs(){ return T.running ? T.end - Date.now() : T.pausedRem; }
+
+function draw(){
+  if(!T) return;
+  const p = T.plan[T.i], rem = Math.max(0, remainingMs());
+  run.className = 'show ' + p.type + (T.running ? '' : ' paused');
+  $('#phaseName').textContent = NAMES[p.type];
+  $('#clock').textContent = fmt(Math.ceil(rem/1000));
+  $('#setPill').textContent = p.nSets > 1 ? `Set ${p.set} of ${p.nSets}` : '';
+  let where = '';
+  if(p.type === 'effort') where = `Effort ${p.effort} of ${p.efforts}`;
+  else if(p.type === 'rest') where = `${p.efforts - p.effort} effort${p.efforts - p.effort === 1 ? '' : 's'} to go in this set`;
+  else if(p.type === 'recovery') where = `Set ${p.set} complete`;
+  else if(p.type === 'prep') where = p.nSets > 1 ? `${p.nSets} sets ahead` : 'Here we go';
+  $('#where').textContent = where;
+  const n = T.plan[T.i+1];
+  $('#next').textContent = n ? `Next: ${n.type === 'effort' ? 'Effort' : NAMES[n.type].charAt(0) + NAMES[n.type].slice(1).toLowerCase()} ${fmt(n.dur)}${n.type==='effort' && n.set !== p.set ? ` · Set ${n.set}` : ''}` : 'Next: Finish';
+  const done = T.cum[T.i] + (p.dur - rem/1000);
+  $('#barFill').style.width = (100 * done / T.total).toFixed(2) + '%';
+  $('#elapsed').textContent = fmt(done) + ' done';
+  $('#remaining').textContent = fmt(T.total - done) + ' left';
+  $('#pauseBtn').textContent = T.running ? 'Pause' : 'Resume';
+  $('#backBtn').disabled = false; $('#skipBtn').disabled = false;
+}
+
+function finish(){
+  T.finished = true; T.running = false;
+  clearInterval(ticker);
+  if(cfg.sound.beeps) SOUNDS.done();
+  say('Workout complete. Well done.');
+  run.className = 'show done';
+  $('#phaseName').textContent = 'DONE';
+  $('#where').textContent = 'Workout complete';
+  $('#clock').textContent = fmt(T.total);
+  $('#next').textContent = `${T.plan.filter(p=>p.type==='effort').length} efforts · ${T.plan[0].nSets} set${T.plan[0].nSets>1?'s':''}`;
+  $('#barFill').style.width = '100%';
+  $('#elapsed').textContent = fmt(T.total) + ' done';
+  $('#remaining').textContent = '0:00 left';
+  $('#pauseBtn').textContent = 'Close';
+  $('#backBtn').disabled = true; $('#skipBtn').disabled = true;
+  releaseWake();
+}
+
+function closeRun(){
+  clearInterval(ticker); T = null;
+  run.className = ''; document.body.style.overflow = '';
+  releaseWake(); disarmStop();
+  if('speechSynthesis' in window) speechSynthesis.cancel();
+}
+
+function togglePause(){
+  if(!T) return;
+  if(T.finished){ closeRun(); return; }
+  if(T.running){ T.pausedRem = T.end - Date.now(); T.running = false; say('Paused'); }
+  else { unlockAudio(); T.end = Date.now() + T.pausedRem; T.running = true; keepAwake(); }
+  draw();
+}
+
+function jumpTo(i){
+  T.i = i;
+  const d = T.plan[i].dur * 1000;
+  if(T.running) T.end = Date.now() + d; else T.pausedRem = d;
+  enterPhase();
+}
+function skip(){
+  if(!T || T.finished) return;
+  if(T.i >= T.plan.length - 1){ finish(); return; }
+  jumpTo(T.i + 1);
+}
+function back(){
+  if(!T || T.finished) return;
+  const into = T.plan[T.i].dur*1000 - remainingMs();
+  jumpTo(into > 2000 || T.i === 0 ? T.i : T.i - 1);   // restart this period, or go to the previous one
+}
+
+/* Stop needs two taps so a sweaty brush doesn't end the workout */
+let stopTimer = null;
+function disarmStop(){ clearTimeout(stopTimer); $('#stopBtn').classList.remove('armed'); $('#stopBtn').textContent = '✕ Stop'; }
+$('#stopBtn').onclick = () => {
+  if(T && T.finished){ closeRun(); return; }
+  const b = $('#stopBtn');
+  if(b.classList.contains('armed')){ closeRun(); return; }
+  b.classList.add('armed'); b.textContent = 'Tap again to stop';
+  stopTimer = setTimeout(disarmStop, 3000);
+};
+
+$('#startBtn').onclick = startWorkout;
+$('#pauseBtn').onclick = togglePause;
+$('#skipBtn').onclick = skip;
+$('#backBtn').onclick = back;
+$('#clock').onclick = togglePause;
+
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible' && T && T.running){ keepAwake(); tick(); }
+});
+
+/* ===================== Init ===================== */
+function renderAll(){
+  fillTime(document.querySelector('[data-path=recovery]'));
+  fillTime(document.querySelector('[data-path=prep]'));
+  renderSets(); renderSound(); renderPresets();
+}
+renderAll();
+</script>
+</body>
+</html>
