@@ -54,6 +54,10 @@
   .time span{color:var(--muted);font-weight:700}
   .time em{font-style:normal;color:var(--muted);font-size:12px;margin:0 2px}
 
+  #voiceSel{width:100%;height:44px;border-radius:12px;border:1px solid var(--line);background:#0F1114;color:var(--text);
+    padding:0 12px;font-size:16px;-webkit-appearance:none;appearance:none;
+    background-image:linear-gradient(45deg,transparent 50%,var(--effort) 50%),linear-gradient(135deg,var(--effort) 50%,transparent 50%);
+    background-position:calc(100% - 20px) 19px,calc(100% - 14px) 19px;background-size:6px 6px;background-repeat:no-repeat}
   .set-card{border-left:4px solid var(--effort)}
   .linkbtn{color:var(--rest);font-size:15px;padding:6px 0}
 
@@ -80,6 +84,9 @@
   .preset:first-child{border-top:0}
   .preset button.load{flex:1;text-align:left;padding:8px 0}
   .preset button.load small{display:block;color:var(--muted);font-size:13px}
+  .preset button.move{width:36px;height:40px;border-radius:10px;background:#0F1114;border:1px solid var(--line);color:var(--effort);font-size:13px;flex:none}
+  .preset button.move:disabled{opacity:.25}
+  .preset button.move:active{background:#262A31}
   .preset button.del{color:var(--danger);font-size:14px;padding:8px}
   .empty{color:var(--muted);font-size:14px;margin:6px 0 0}
 
@@ -145,6 +152,9 @@
     <div class="row"><label>Beep at the start of each period</label><label class="toggle"><input type="checkbox" data-sound="beeps"><i></i></label></div>
     <div class="row"><label>3-2-1 countdown pips<small>Before each period ends</small></label><label class="toggle"><input type="checkbox" data-sound="pips"><i></i></label></div>
     <div class="row"><label>Voice announcements<small>“Effort 3 of 8”, “Rest”, “Recovery”</small></label><label class="toggle"><input type="checkbox" data-sound="voice"><i></i></label></div>
+    <div class="row" id="voiceRow"><label>Voice<small id="voiceNote">Voices installed on this device</small></label>
+      <button class="linkbtn" id="previewVoice">Preview ▶</button></div>
+    <div class="row" style="border-top:0;padding-top:0"><select id="voiceSel" aria-label="Voice"><option value="">Automatic</option></select></div>
     <div class="row"><label>Play when iPhone is on silent<small>May pause music from other apps</small></label><label class="toggle"><input type="checkbox" data-sound="silent"><i></i></label></div>
     <div class="row"><label>Test sounds</label><button class="linkbtn" id="testSound">Play ▶</button></div>
   </section>
@@ -190,7 +200,7 @@ const DEFAULT = {
   sets: [{efforts: 8, work: 20, rest: 10}],
   recovery: 120,
   prep: 10,
-  sound: {beeps: true, pips: true, voice: false, silent: false}
+  sound: {beeps: true, pips: true, voice: false, silent: false, voiceName: ''}
 };
 const clone = o => JSON.parse(JSON.stringify(o));
 function load(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } }
@@ -287,7 +297,11 @@ function renderPresets(){
   $('#presets').innerHTML = list.length ? list.map((p,i) => {
     const c = sanitise(p.cfg), tot = buildPlan(c).reduce((a,x)=>a+x.dur,0);
     const desc = c.sets.length + (c.sets.length===1?' set':' sets') + ' · ' + fmt(tot);
-    return `<div class="preset"><button class="load" data-load="${i}">${escapeHTML(p.name)}<small>${desc}</small></button><button class="del" data-del="${i}">Delete</button></div>`;
+    return `<div class="preset">
+      <button class="move" data-move="${i}" data-d="-1" aria-label="Move up" ${i===0?'disabled':''}>▲</button>
+      <button class="move" data-move="${i}" data-d="1" aria-label="Move down" ${i===list.length-1?'disabled':''}>▼</button>
+      <button class="load" data-load="${i}">${escapeHTML(p.name)}<small>${desc}</small></button>
+      <button class="del" data-del="${i}">Delete</button></div>`;
   }).join('') : `<p class="empty">No saved workouts yet.</p>`;
 }
 const escapeHTML = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -312,9 +326,19 @@ document.addEventListener('click', e => {
     cfg = sanitise(list[+b.dataset.load].cfg);
     $('#presetName').value = list[+b.dataset.load].name;
     renderAll(); save(); window.scrollTo({top:0,behavior:'smooth'});
+  } else if(b.dataset.move !== undefined){
+    const list = load('it_presets') || [], i = +b.dataset.move, j = i + (+b.dataset.d);
+    if(j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    store('it_presets', list); renderPresets();
   } else if(b.dataset.del !== undefined){
-    const list = load('it_presets') || [];
-    if(confirm(`Delete “${list[+b.dataset.del].name}”?`)){ list.splice(+b.dataset.del,1); store('it_presets', list); renderPresets(); }
+    if(b.dataset.armed){
+      const list = load('it_presets') || [];
+      list.splice(+b.dataset.del,1); store('it_presets', list); renderPresets();
+    } else {
+      b.dataset.armed = '1'; b.textContent = 'Tap to confirm';
+      setTimeout(() => { if(b.isConnected){ delete b.dataset.armed; b.textContent = 'Delete'; } }, 3000);
+    }
   }
 });
 
@@ -333,6 +357,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if(t.dataset.part) fillTime(t.closest('.time'));
+  if(t.id === 'voiceSel'){ cfg.sound.voiceName = t.value; save(); say('Effort 1 of 8', true); }
   if(t.dataset.sound){ cfg.sound[t.dataset.sound] = t.checked; save(); if(t.dataset.sound==='silent') setAudioSession(); }
 });
 document.addEventListener('focusin', e => { if(e.target.dataset.part) setTimeout(() => e.target.select(), 0); });
@@ -342,8 +367,15 @@ $('#savePreset').onclick = () => {
   if(!name){ $('#presetName').focus(); return; }
   const list = load('it_presets') || [];
   const i = list.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
-  if(i >= 0){ if(!confirm(`Replace the saved workout “${list[i].name}”?`)) return; list[i] = {name, cfg: clone(cfg)}; }
-  else list.push({name, cfg: clone(cfg)});
+  const btn = $('#savePreset');
+  if(i >= 0 && !btn.dataset.armed){
+    btn.dataset.armed = '1'; btn.textContent = 'Replace?';
+    setTimeout(() => { delete btn.dataset.armed; btn.textContent = 'Save'; }, 3000);
+    return;
+  }
+  if(i >= 0) list[i] = {name, cfg: clone(cfg)}; else list.push({name, cfg: clone(cfg)});
+  delete btn.dataset.armed; btn.textContent = 'Saved ✓';
+  setTimeout(() => btn.textContent = 'Save', 1500);
   store('it_presets', list); renderPresets();
 };
 
@@ -393,9 +425,35 @@ const SOUNDS = {
   recovery: () => { tone(880, 0, .25, .6); tone(587, .3, .7, .6); },
   done:     () => [523, 659, 784, 1047].forEach((f,i) => tone(f, i*.18, i===3 ? .8 : .2, .6, 'triangle'))
 };
-function say(text){
-  if(!cfg.sound.voice || !('speechSynthesis' in window)) return;
-  const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; u.rate = 1.05;
+/* ----- Voices ----- */
+let voices = [];
+const REGIONS = {AU:'Australian', GB:'British', US:'American', IE:'Irish', IN:'Indian', ZA:'South African', NZ:'New Zealand', CA:'Canadian', SG:'Singapore'};
+function regionOf(lang){
+  if(/gbsct|scotland/i.test(lang)) return 'Scottish';
+  const r = (lang.split(/[-_]/)[1] || '').toUpperCase();
+  return REGIONS[r] || r || 'English';
+}
+function loadVoices(){
+  if(!('speechSynthesis' in window)){ $('#voiceNote').textContent = 'Voice not supported in this browser'; return; }
+  const rank = l => /AU/i.test(l) ? 0 : /GB/i.test(l) ? 1 : /IE|NZ/i.test(l) ? 2 : 3;
+  voices = speechSynthesis.getVoices()
+    .filter(v => /^en/i.test(v.lang))
+    .sort((a,b) => rank(a.lang) - rank(b.lang) || a.name.localeCompare(b.name));
+  const sel = $('#voiceSel');
+  sel.innerHTML = '<option value="">Automatic</option>' + voices.map(v => {
+    const extra = /premium/i.test(v.voiceURI) ? ' · premium' : /enhanced/i.test(v.voiceURI) ? ' · enhanced' : '';
+    return `<option value="${escapeHTML(v.voiceURI)}">${escapeHTML(v.name)} – ${regionOf(v.lang)}${extra}</option>`;
+  }).join('');
+  sel.value = cfg.sound.voiceName || '';
+  if(sel.value !== (cfg.sound.voiceName || '')) sel.value = '';
+}
+if('speechSynthesis' in window){ speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', loadVoices); }
+function say(text, force){
+  if((!cfg.sound.voice && !force) || !('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(text); u.rate = 1.05;
+  const v = voices.find(v => v.voiceURI === cfg.sound.voiceName);
+  u.lang = v ? v.lang : 'en-AU';
+  if(v){ try{ u.voice = v; }catch(e){} }
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
 function unlockAudio(){
@@ -403,6 +461,7 @@ function unlockAudio(){
   const a = audio(); if(a){ const b = a.createBuffer(1,1,22050), s = a.createBufferSource(); s.buffer = b; s.connect(a.destination); s.start(0); }
   if(cfg.sound.voice && 'speechSynthesis' in window){ const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
 }
+$('#previewVoice').onclick = () => { unlockAudio(); say('Effort 3 of 8. Rest. Recovery, 2 minutes.', true); };
 $('#testSound').onclick = () => {
   unlockAudio();
   SOUNDS.pip(); setTimeout(SOUNDS.pip, 1000); setTimeout(SOUNDS.pip, 2000);
@@ -560,7 +619,7 @@ document.addEventListener('visibilitychange', () => {
 function renderAll(){
   fillTime(document.querySelector('[data-path=recovery]'));
   fillTime(document.querySelector('[data-path=prep]'));
-  renderSets(); renderSound(); renderPresets();
+  renderSets(); renderSound(); renderPresets(); loadVoices();
 }
 renderAll();
 </script>
